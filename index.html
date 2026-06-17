@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vibe Matcher — Color Style Transfer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #111;
+  color: #ddd;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  padding: 18px 28px;
+  border-bottom: 1px solid #222;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+header h1 { font-size: 18px; font-weight: 600; color: #fff; }
+header span { font-size: 13px; color: #555; }
+
+.main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: #1e1e1e;
+  flex: 1;
+}
+
+.panel {
+  background: #111;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  gap: 14px;
+}
+
+.panel-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #555;
+}
+
+/* ── Reference dual-zone layout ── */
+.ref-zones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ref-zone-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ref-sub-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #444;
+}
+
+.ref-sub-label span {
+  font-weight: 400;
+  color: #2e2e2e;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 9px;
+}
+
+.mode-pill {
+  font-size: 11px;
+  color: #555;
+  padding: 7px 12px;
+  background: #0d0d0d;
+  border-radius: 6px;
+  border: 1px solid #1e1e1e;
+  line-height: 1.4;
+}
+
+.mode-pill.differential {
+  color: #22c55e;
+  border-color: #1a3a1a;
+  background: #0a180a;
+}
+
+.mode-pill.absolute {
+  color: #3b82f6;
+  border-color: #1a2a3a;
+  background: #0a1220;
+}
+
+/* ── Drop zones ── */
+.drop-zone {
+  border: 2px dashed #2a2a2a;
+  border-radius: 10px;
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  overflow: hidden;
+  background: #0a0a0a;
+  position: relative;
+}
+
+.drop-zone.sm { min-height: 160px; }
+
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: #444;
+  background: #131313;
+}
+
+.drop-zone img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  max-height: 400px;
+}
+
+.drop-zone.sm img { max-height: 180px; }
+
+.placeholder {
+  text-align: center;
+  color: #3a3a3a;
+  pointer-events: none;
+  padding: 20px;
+}
+
+.placeholder p { font-size: 13px; margin-top: 10px; }
+.placeholder small { font-size: 11px; color: #2e2e2e; }
+
+/* ── Buttons ── */
+.btn {
+  padding: 9px 18px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  white-space: nowrap;
+}
+
+.btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.btn-primary { background: #3b82f6; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #2563eb; }
+
+.btn-secondary { background: #1e1e1e; color: #ccc; border: 1px solid #2e2e2e; }
+.btn-secondary:hover:not(:disabled) { background: #252525; }
+
+.btn-success { background: #16a34a; color: #fff; }
+.btn-success:hover:not(:disabled) { background: #15803d; }
+
+.btn-sm { padding: 5px 12px; font-size: 11px; }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── Strength slider ── */
+.strength-wrap { display: flex; flex-direction: column; gap: 8px; }
+
+.strength-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #666;
+}
+
+.strength-row strong { color: #ccc; }
+
+input[type=range] {
+  width: 100%;
+  accent-color: #3b82f6;
+  cursor: pointer;
+  height: 4px;
+}
+
+/* ── Saved styles bar ── */
+.styles-section {
+  background: #0d0d0d;
+  border-top: 1px solid #1a1a1a;
+  padding: 18px 24px;
+}
+
+.styles-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.styles-section h3 {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #444;
+}
+
+.styles-list { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-height: 32px; }
+
+.style-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 14px;
+  background: #181818;
+  border: 1px solid #2a2a2a;
+  border-radius: 20px;
+  font-size: 12px;
+  color: #bbb;
+  cursor: pointer;
+  transition: all 0.15s;
+  user-select: none;
+}
+
+.style-chip:hover { border-color: #3b82f6; color: #fff; }
+.style-chip.active { border-color: #3b82f6; background: #1a2f4f; color: #fff; }
+
+.style-chip.preset { border-color: #2d2a1a; background: #1a1810; color: #c9a94a; }
+.style-chip.preset:hover { border-color: #c9a94a; color: #fde68a; }
+.style-chip.preset.active { border-color: #c9a94a; background: #2a2210; color: #fde68a; }
+.preset-icon { font-size: 10px; opacity: 0.8; }
+
+/* differential badge on saved chips */
+.chip-diff {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #1a3a1a;
+  color: #22c55e;
+  border: 1px solid #1e4a1e;
+}
+
+.del-btn {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #2a2a2a;
+  border: none;
+  color: #777;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+  transition: background 0.15s, color 0.15s;
+  flex-shrink: 0;
+}
+
+.del-btn:hover { background: #c53030; color: #fff; }
+
+.no-styles { font-size: 12px; color: #333; }
+
+/* ── Status bar ── */
+.status-bar {
+  padding: 8px 24px;
+  background: #0a0a0a;
+  border-top: 1px solid #181818;
+  font-size: 12px;
+  color: #444;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-bar.processing { color: #3b82f6; }
+.status-bar.success { color: #22c55e; }
+.status-bar.error { color: #ef4444; }
+
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+canvas { display: none; }
+
+/* ── Before/After compare slider ── */
+.compare-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  border-radius: 8px;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+  background: #0a0a0a;
+}
+
+.img-base {
+  display: block;
+  width: 100%;
+  max-height: 400px;
+  object-fit: contain;
+}
+
+.img-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  clip-path: inset(0 0 0 50%);
+  pointer-events: none;
+}
+
+.cmp-line {
+  position: absolute;
+  top: 0; bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: rgba(255,255,255,0.85);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cmp-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 14px rgba(0,0,0,0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cmp-badge {
+  position: absolute;
+  bottom: 10px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: rgba(0,0,0,0.55);
+  color: #fff;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.cmp-badge-l { left: 10px; }
+.cmp-badge-r { right: 10px; }
+
+@media (max-width: 700px) {
+  .main { grid-template-columns: 1fr; }
+  .ref-zones { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Vibe Matcher</h1>
+  <span>Copy color tone &amp; mood from any reference photo</span>
+</header>
+
+<div class="main">
+
+  <!-- LEFT: Reference extraction -->
+  <div class="panel">
+    <div class="panel-title">Reference — extract the vibe</div>
+
+    <div class="ref-zones">
+      <div class="ref-zone-wrap">
+        <div class="ref-sub-label">BEFORE <span>(optional)</span></div>
+        <div class="drop-zone sm" id="beforeDrop">
+          <div class="placeholder">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+              <rect x="3" y="3" width="18" height="18" rx="2.5"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="m21 15-5-5L5 21"/>
+            </svg>
+            <p>Original</p>
+            <small>click or drop</small>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="beforeBrowseBtn">Browse</button>
+      </div>
+
+      <div class="ref-zone-wrap">
+        <div class="ref-sub-label">AFTER</div>
+        <div class="drop-zone sm" id="afterDrop">
+          <div class="placeholder">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+              <rect x="3" y="3" width="18" height="18" rx="2.5"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="m21 15-5-5L5 21"/>
+            </svg>
+            <p>Styled</p>
+            <small>click or drop</small>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="afterBrowseBtn">Browse</button>
+      </div>
+    </div>
+
+    <div class="mode-pill" id="modePill">Upload the AFTER photo to extract a style</div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="extractBtn" disabled>Extract Style</button>
+      <button class="btn btn-secondary" id="saveStyleBtn" disabled>Save Style...</button>
+    </div>
+
+    <input type="file" id="beforeInput" accept="image/*" style="display:none">
+    <input type="file" id="afterInput"  accept="image/*" style="display:none">
+  </div>
+
+  <!-- RIGHT: Target photo -->
+  <div class="panel">
+    <div class="panel-title">Your Photo — to be styled</div>
+
+    <div class="drop-zone" id="targetDrop">
+      <div class="placeholder">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <rect x="3" y="3" width="18" height="18" rx="2.5"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <path d="m21 15-5-5L5 21"/>
+        </svg>
+        <p>Drop your photo here</p>
+        <small>or click to browse</small>
+      </div>
+    </div>
+
+    <div class="strength-wrap">
+      <div class="strength-row">
+        <span>Style Strength</span>
+        <strong id="strengthVal">80%</strong>
+      </div>
+      <input type="range" id="strengthSlider" min="0" max="100" value="80">
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="targetBrowseBtn">Browse</button>
+      <button class="btn btn-primary"   id="applyBtn"       disabled>Apply Style</button>
+      <button class="btn btn-secondary" id="resetBtn"       disabled>Reset</button>
+      <button class="btn btn-success"   id="downloadBtn"    disabled>Download</button>
+    </div>
+
+    <input type="file" id="targetInput" accept="image/*" style="display:none">
+  </div>
+
+</div>
+
+<!-- Saved Styles Bar -->
+<div class="styles-section">
+  <div class="styles-header">
+    <h3>Saved Styles</h3>
+    <button class="btn btn-secondary btn-sm" id="exportBtn">Export Styles</button>
+  </div>
+  <div class="styles-list" id="stylesList"></div>
+</div>
+
+<div class="status-bar" id="statusBar">
+  <div class="dot"></div>
+  <span id="statusText">Ready — upload a reference photo to get started</span>
+</div>
+
+<canvas id="outputCanvas"></canvas>
+
+<script>
+// ─── Color space math (RGB ↔ LAB) ────────────────────────────────────────────
+
+function linearize(c) {
+  c /= 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function delinearize(c) {
+  c = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return Math.max(0, Math.min(1, c)) * 255;
+}
+
+function labF(t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; }
+
+function labFInv(t) {
+  const t3 = t * t * t;
+  return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787;
+}
+
+function rgbToLab(r, g, b) {
+  const rl = linearize(r), gl = linearize(g), bl = linearize(b);
+  const X = 0.4124564*rl + 0.3575761*gl + 0.1804375*bl;
+  const Y = 0.2126729*rl + 0.7151522*gl + 0.0721750*bl;
+  const Z = 0.0193339*rl + 0.1191920*gl + 0.9503041*bl;
+  const fx = labF(X/0.95047), fy = labF(Y/1.00000), fz = labF(Z/1.08883);
+  return [116*fy - 16, 500*(fx - fy), 200*(fy - fz)];
+}
+
+function labToRgb(L, a, b) {
+  const fy = (L + 16) / 116, fx = a/500 + fy, fz = fy - b/200;
+  const X = 0.95047 * labFInv(fx);
+  const Y = 1.00000 * labFInv(fy);
+  const Z = 1.08883 * labFInv(fz);
+  const rl =  3.2404542*X - 1.5371385*Y - 0.4985314*Z;
+  const gl = -0.9692660*X + 1.8760108*Y + 0.0415560*Z;
+  const bl2 = 0.0556434*X - 0.2040259*Y + 1.0572252*Z;
+  return [delinearize(rl), delinearize(gl), delinearize(bl2)];
+}
+
+// ─── Style extraction ────────────────────────────────────────────────────────
+
+function extractStats(pixels) {
+  const step = 4 * 4;
+  let Ls = 0, as = 0, bs = 0, n = 0;
+  const labs = [];
+
+  for (let i = 0; i < pixels.length; i += step) {
+    const [L, a, b] = rgbToLab(pixels[i], pixels[i+1], pixels[i+2]);
+    labs.push(L, a, b);
+    Ls += L; as += a; bs += b;
+    n++;
+  }
+
+  const Lm = Ls/n, am = as/n, bm = bs/n;
+  let Lv = 0, av = 0, bv = 0;
+
+  for (let i = 0; i < labs.length; i += 3) {
+    Lv += (labs[i]   - Lm) ** 2;
+    av += (labs[i+1] - am) ** 2;
+    bv += (labs[i+2] - bm) ** 2;
+  }
+
+  return {
+    Lmean: Lm, amean: am, bmean: bm,
+    Lstd: Math.sqrt(Lv/n),
+    astd: Math.sqrt(av/n),
+    bstd: Math.sqrt(bv/n),
+  };
+}
+
+// Extracts the exact transformation between a before/after pair.
+// More accurate than single-photo extraction because it captures
+// only what changed, not the scene's own color profile.
+function extractDifferentialStyle(beforePixels, afterPixels) {
+  const b = extractStats(beforePixels);
+  const a = extractStats(afterPixels);
+  return {
+    type:   'differential',
+    dLmean: a.Lmean - b.Lmean,
+    dAmean: a.amean - b.amean,
+    dBmean: a.bmean - b.bmean,
+    Lscale: a.Lstd  / (b.Lstd  || 1),
+    ascale: a.astd  / (b.astd  || 1),
+    bscale: a.bstd  / (b.bstd  || 1),
+  };
+}
+
+// Resolves a style into concrete ref stats relative to the target's own stats.
+// Differential styles shift/scale relative to the target; absolute styles are fixed.
+function resolveRefStats(style, src) {
+  if (style.type === 'differential') {
+    return {
+      Lmean: src.Lmean + style.dLmean,  Lstd: src.Lstd * style.Lscale,
+      amean: src.amean + style.dAmean,   astd: src.astd * style.ascale,
+      bmean: src.bmean + style.dBmean,   bstd: src.bstd * style.bscale,
+    };
+  }
+  return {
+    Lmean: style.Lmean, Lstd: style.Lstd,
+    amean: style.amean, astd: style.astd,
+    bmean: style.bmean, bstd: style.bstd,
+  };
+}
+
+// ─── Reinhard LAB color transfer ─────────────────────────────────────────────
+
+function applyTransfer(pixels, src, ref, strength) {
+  const out = new Uint8ClampedArray(pixels.length);
+  const s = strength / 100;
+  const Lscale = ref.Lstd / (src.Lstd || 1);
+  const ascale = ref.astd / (src.astd || 1);
+  const bscale = ref.bstd / (src.bstd || 1);
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    let [L, a, b] = rgbToLab(pixels[i], pixels[i+1], pixels[i+2]);
+
+    const Ln = (L - src.Lmean) * Lscale + ref.Lmean;
+    const an = (a - src.amean) * ascale + ref.amean;
+    const bn = (b - src.bmean) * bscale + ref.bmean;
+
+    L = L + (Ln - L) * s;
+    a = a + (an - a) * s;
+    b = b + (bn - b) * s;
+
+    const [r, g, bv] = labToRgb(L, a, b);
+    out[i] = r; out[i+1] = g; out[i+2] = bv; out[i+3] = pixels[i+3];
+  }
+  return out;
+}
+
+// ─── Built-in presets ────────────────────────────────────────────────────────
+
+const PRESETS = {
+  'Urban Chrome': {
+    Lmean: 42.0005589026605,   Lstd: 30.62831339605324,
+    amean: 0.7129140454721052, astd: 5.753392141194903,
+    bmean: -2.508915340000041, bstd: 6.51904728558922,
+  },
+  'Urban Chrome2': {
+    Lmean: 51, Lstd: 31,
+    amean: -2, astd: 7,
+    bmean: -9, bstd: 13,
+  },
+  'Urban Stone 2': {
+    Lmean: 45.32074996358466,   Lstd: 25.194684429096135,
+    amean: -1.368944962356994,  astd: 13.764204214837703,
+    bmean: 2.917592916879444,   bstd: 12.059464223262166,
+  },
+  'Urban Stone2-2': {
+    type:   'differential',
+    dLmean: -2.822793906977431,  Lscale: 1.0365011306690874,
+    dAmean: -0.2109292063074133, ascale: 1.3575613526126187,
+    dBmean: 4.762318449143114,   bscale: 1.1345089334322902,
+  },
+  'Urban Stone 1': {
+    type:   'differential',
+    dLmean: 2.9171134973496393,   Lscale: 1.0208612979533005,
+    dAmean: -1.5539614225682976,  ascale: 1.1144788621158441,
+    dBmean: -0.31176809901630964, bscale: 1.112907171642244,
+  },
+};
+
+// ─── State ───────────────────────────────────────────────────────────────────
+
+let beforeImageData = null;
+let afterImageData  = null;
+let targetImageData = null;
+let targetOriginalDataURL = null;
+let srcStats     = null;
+let currentStyle = null;
+let activeStyleKey = null;
+let resultDataURL  = null;
+let rafPending     = false;
+let pendingStrength = null;
+
+// ─── Status ──────────────────────────────────────────────────────────────────
+
+function setStatus(msg, type = '') {
+  document.getElementById('statusBar').className = 'status-bar ' + type;
+  document.getElementById('statusText').textContent = msg;
+}
+
+// ─── Image loading ───────────────────────────────────────────────────────────
+
+function loadFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        resolve({
+          imageData: ctx.getImageData(0, 0, canvas.width, canvas.height),
+          dataURL: e.target.result,
+        });
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function showPreview(dropId, src) {
+  document.getElementById(dropId).innerHTML = `<img src="${src}" alt="preview">`;
+}
+
+// ─── Compare slider ───────────────────────────────────────────────────────────
+
+function showCompare(beforeURL, afterURL) {
+  const zone = document.getElementById('targetDrop');
+  zone.innerHTML = `
+    <div class="compare-wrap" id="cmpWrap">
+      <img class="img-base" src="${beforeURL}" alt="before" draggable="false">
+      <img class="img-overlay" id="cmpOverlay" src="${afterURL}" alt="after" draggable="false">
+      <div class="cmp-line" id="cmpLine"></div>
+      <div class="cmp-knob" id="cmpKnob">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="none">
+          <path d="M5 1L1 6l4 5M13 1l4 5-4 5" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span class="cmp-badge cmp-badge-l">BEFORE</span>
+      <span class="cmp-badge cmp-badge-r">AFTER</span>
+    </div>
+  `;
+  initCompare(document.getElementById('cmpWrap'));
+}
+
+function initCompare(wrap) {
+  const overlay = document.getElementById('cmpOverlay');
+  const line    = document.getElementById('cmpLine');
+  const knob    = document.getElementById('cmpKnob');
+
+  wrap.addEventListener('click', e => e.stopPropagation());
+
+  function moveTo(clientX) {
+    const rect = wrap.getBoundingClientRect();
+    const pct  = Math.max(1, Math.min(99, (clientX - rect.left) / rect.width * 100));
+    overlay.style.clipPath = `inset(0 0 0 ${pct}%)`;
+    line.style.left = knob.style.left = pct + '%';
+  }
+
+  let active = false;
+  wrap.addEventListener('mousedown',     e => { active = true; moveTo(e.clientX); e.preventDefault(); });
+  document.addEventListener('mousemove', e => { if (active) moveTo(e.clientX); });
+  document.addEventListener('mouseup',   () => { active = false; });
+  wrap.addEventListener('touchstart', e => moveTo(e.touches[0].clientX), { passive: true });
+  wrap.addEventListener('touchmove',  e => moveTo(e.touches[0].clientX), { passive: true });
+}
+
+// ─── Saved styles (localStorage) ─────────────────────────────────────────────
+
+function getStyles() {
+  try { return JSON.parse(localStorage.getItem('vm_styles') || '{}'); }
+  catch { return {}; }
+}
+
+function persistStyles(styles) {
+  localStorage.setItem('vm_styles', JSON.stringify(styles));
+}
+
+function renderStyles() {
+  const saved = getStyles();
+  const list  = document.getElementById('stylesList');
+
+  const presetChips = Object.keys(PRESETS).map(k => `
+    <div class="style-chip preset ${activeStyleKey === k ? 'active' : ''}" data-k="${k}" data-type="preset">
+      <span class="preset-icon">★</span>
+      <span>${k}</span>
+    </div>
+  `).join('');
+
+  const savedKeys  = Object.keys(saved);
+  const savedChips = savedKeys.map(k => {
+    const isDiff = saved[k].type === 'differential';
+    return `
+      <div class="style-chip ${activeStyleKey === k ? 'active' : ''}" data-k="${k}" data-type="saved">
+        <span>${k}</span>
+        ${isDiff ? '<span class="chip-diff">DIFF</span>' : ''}
+        <button class="del-btn" data-k="${k}" title="Delete">×</button>
+      </div>
+    `;
+  }).join('');
+
+  list.innerHTML = presetChips + (savedKeys.length
+    ? savedChips
+    : '<span class="no-styles" style="margin-left:4px">No saved styles yet</span>');
+
+  list.querySelectorAll('.style-chip').forEach(chip => {
+    chip.addEventListener('click', e => {
+      if (e.target.classList.contains('del-btn')) return;
+      const k    = chip.dataset.k;
+      const type = chip.dataset.type;
+      activeStyleKey = k;
+      currentStyle   = type === 'preset' ? PRESETS[k] : getStyles()[k];
+      document.getElementById('saveStyleBtn').disabled = false;
+      renderStyles();
+      refreshButtons();
+      setStatus(`Style "${k}" loaded — ready to apply`, 'success');
+    });
+  });
+
+  list.querySelectorAll('.del-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const k = btn.dataset.k;
+      const s = getStyles();
+      delete s[k];
+      persistStyles(s);
+      if (activeStyleKey === k) { activeStyleKey = null; currentStyle = null; }
+      renderStyles();
+      refreshButtons();
+      setStatus(`Style "${k}" deleted`);
+    });
+  });
+}
+
+// ─── Mode pill ───────────────────────────────────────────────────────────────
+
+function updateModePill() {
+  const pill = document.getElementById('modePill');
+  const extractBtn = document.getElementById('extractBtn');
+
+  if (!afterImageData) {
+    pill.textContent = 'Upload the AFTER photo to extract a style';
+    pill.className = 'mode-pill';
+    extractBtn.disabled = true;
+  } else if (beforeImageData) {
+    pill.textContent = '✓ Before + After loaded — differential mode (most accurate)';
+    pill.className = 'mode-pill differential';
+    extractBtn.disabled = false;
+  } else {
+    pill.textContent = '✓ After only — standard extraction mode';
+    pill.className = 'mode-pill absolute';
+    extractBtn.disabled = false;
+  }
+}
+
+// ─── Button state ─────────────────────────────────────────────────────────────
+
+function refreshButtons() {
+  document.getElementById('applyBtn').disabled    = !(targetImageData && currentStyle);
+  document.getElementById('downloadBtn').disabled = !resultDataURL;
+  document.getElementById('resetBtn').disabled    = !resultDataURL;
+}
+
+// ─── Drop zone setup ──────────────────────────────────────────────────────────
+
+function setupDrop(dropId, inputId, onFile) {
+  const zone  = document.getElementById(dropId);
+  const input = document.getElementById(inputId);
+  zone.addEventListener('click', () => {
+    if (zone.querySelector('.compare-wrap')) return;
+    input.click();
+  });
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) onFile(f);
+  });
+  input.addEventListener('change', () => { if (input.files[0]) onFile(input.files[0]); input.value = ''; });
+}
+
+// ─── Before photo (optional) ──────────────────────────────────────────────────
+
+setupDrop('beforeDrop', 'beforeInput', async file => {
+  setStatus('Loading before photo...', 'processing');
+  try {
+    const { imageData, dataURL } = await loadFile(file);
+    beforeImageData = imageData;
+    showPreview('beforeDrop', dataURL);
+    updateModePill();
+    setStatus(`Before loaded — ${imageData.width}×${imageData.height}px`);
+  } catch {
+    setStatus('Failed to load image', 'error');
+  }
+});
+
+document.getElementById('beforeBrowseBtn').addEventListener('click', () =>
+  document.getElementById('beforeInput').click());
+
+// ─── After photo (required for extraction) ────────────────────────────────────
+
+setupDrop('afterDrop', 'afterInput', async file => {
+  setStatus('Loading after photo...', 'processing');
+  try {
+    const { imageData, dataURL } = await loadFile(file);
+    afterImageData = imageData;
+    showPreview('afterDrop', dataURL);
+    updateModePill();
+    setStatus(`After loaded — ${imageData.width}×${imageData.height}px`);
+  } catch {
+    setStatus('Failed to load image', 'error');
+  }
+});
+
+document.getElementById('afterBrowseBtn').addEventListener('click', () =>
+  document.getElementById('afterInput').click());
+
+// ─── Extract style ────────────────────────────────────────────────────────────
+
+document.getElementById('extractBtn').addEventListener('click', () => {
+  if (!afterImageData) return;
+  const isDiff = !!beforeImageData;
+  setStatus('Extracting style...', 'processing');
+  setTimeout(() => {
+    currentStyle = isDiff
+      ? extractDifferentialStyle(beforeImageData.data, afterImageData.data)
+      : { type: 'absolute', ...extractStats(afterImageData.data) };
+    activeStyleKey = null;
+    document.getElementById('saveStyleBtn').disabled = false;
+    renderStyles();
+    refreshButtons();
+    setStatus(
+      isDiff
+        ? 'Differential style extracted — captures the exact edit, not the scene color'
+        : 'Style extracted — ready to apply or save',
+      'success'
+    );
+  }, 10);
+});
+
+// ─── Save style ───────────────────────────────────────────────────────────────
+
+document.getElementById('saveStyleBtn').addEventListener('click', () => {
+  if (!currentStyle) return;
+  const styles = getStyles();
+  const defaultName = 'Style ' + (Object.keys(styles).length + 1);
+  const name = prompt('Name this style:', defaultName);
+  if (!name || !name.trim()) return;
+  const key = name.trim();
+  styles[key] = currentStyle;
+  persistStyles(styles);
+  activeStyleKey = key;
+  renderStyles();
+  setStatus(`Style "${key}" saved`, 'success');
+});
+
+// ─── Target photo ─────────────────────────────────────────────────────────────
+
+setupDrop('targetDrop', 'targetInput', async file => {
+  setStatus('Loading photo...', 'processing');
+  try {
+    const { imageData, dataURL } = await loadFile(file);
+    targetImageData = imageData;
+    targetOriginalDataURL = dataURL;
+    srcStats = extractStats(imageData.data);
+    resultDataURL = null;
+    showPreview('targetDrop', dataURL);
+    refreshButtons();
+    setStatus(`Photo loaded — ${imageData.width}×${imageData.height}px`);
+  } catch {
+    setStatus('Failed to load image', 'error');
+  }
+});
+
+document.getElementById('targetBrowseBtn').addEventListener('click', () =>
+  document.getElementById('targetInput').click());
+
+// ─── Apply style ──────────────────────────────────────────────────────────────
+
+function applyAndShow(strength) {
+  const ref = resolveRefStats(currentStyle, srcStats);
+  const newPixels = applyTransfer(targetImageData.data, srcStats, ref, strength);
+  const canvas = document.getElementById('outputCanvas');
+  canvas.width  = targetImageData.width;
+  canvas.height = targetImageData.height;
+  const ctx = canvas.getContext('2d');
+  const out = ctx.createImageData(targetImageData.width, targetImageData.height);
+  out.data.set(newPixels);
+  ctx.putImageData(out, 0, 0);
+  resultDataURL = canvas.toDataURL('image/jpeg', 0.95);
+
+  const overlay = document.getElementById('cmpOverlay');
+  if (overlay) {
+    overlay.src = resultDataURL;
+  } else {
+    showCompare(targetOriginalDataURL, resultDataURL);
+  }
+}
+
+document.getElementById('applyBtn').addEventListener('click', () => {
+  if (!targetImageData || !currentStyle || !srcStats) return;
+  const strength = parseInt(document.getElementById('strengthSlider').value);
+  setStatus('Applying style — please wait...', 'processing');
+  setTimeout(() => {
+    try {
+      applyAndShow(strength);
+      refreshButtons();
+      setStatus('Done — drag the slider to adjust strength in real-time', 'success');
+    } catch (err) {
+      setStatus('Error: ' + err.message, 'error');
+    }
+  }, 20);
+});
+
+// ─── Reset ────────────────────────────────────────────────────────────────────
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (!targetOriginalDataURL) return;
+  resultDataURL = null;
+  showPreview('targetDrop', targetOriginalDataURL);
+  refreshButtons();
+  setStatus('Reset to original photo');
+});
+
+// ─── Download ─────────────────────────────────────────────────────────────────
+
+document.getElementById('downloadBtn').addEventListener('click', () => {
+  if (!resultDataURL) return;
+  const a = document.createElement('a');
+  a.href = resultDataURL;
+  a.download = 'vibe-matched.jpg';
+  a.click();
+  setStatus('Downloaded as vibe-matched.jpg', 'success');
+});
+
+// ─── Strength slider (real-time) ──────────────────────────────────────────────
+
+document.getElementById('strengthSlider').addEventListener('input', e => {
+  const strength = parseInt(e.target.value);
+  document.getElementById('strengthVal').textContent = strength + '%';
+
+  if (!resultDataURL || !srcStats || !currentStyle) return;
+  pendingStrength = strength;
+  if (!rafPending) {
+    rafPending = true;
+    requestAnimationFrame(() => {
+      applyAndShow(pendingStrength);
+      rafPending = false;
+    });
+  }
+});
+
+// ─── Export styles ────────────────────────────────────────────────────────────
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const saved = getStyles();
+  if (!Object.keys(saved).length) {
+    setStatus('No saved styles to export', 'error');
+    return;
+  }
+  const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = 'vibe-styles.json';
+  a.click();
+  setStatus('Styles exported as vibe-styles.json', 'success');
+});
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
+renderStyles();
+refreshButtons();
+updateModePill();
+</script>
+</body>
+</html>
